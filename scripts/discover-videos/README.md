@@ -23,3 +23,14 @@ python3 gen.py    $OUT ../../src/data/defaultVideos.ts > ../../src/data/libraryV
   English stop-word ratio ≥ 0.25, punctuation ratio ≥ 0.05 (human-written),
   80–230 words per minute.
 - Level by speaking speed: < 135 wpm beginner, < 170 intermediate, otherwise advanced.
+
+## Manual review
+
+Automatic filters can't tell the spoken language: many Commons videos have an
+English *translation* track over non-English audio. Every generated list is
+reviewed by hand before shipping:
+
+- `exclude.txt` lists files dropped after review (non-English audio, duplicates,
+  copyright doubts, sensitive or campaign-style political content).
+- Titles and topics in `src/data/libraryVideos.ts` are edited by hand after
+  generation; the generated topics are only a first guess.
