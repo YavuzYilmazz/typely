@@ -1,95 +1,233 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { DEFAULT_VIDEOS, LEVELS, type DefaultVideo } from '../data/defaultVideos';
-import { fetchVideoMetas, metaKey, parseCommonsInput, type VideoMeta } from '../lib/commons';
+import { DEFAULT_VIDEOS, LEVELS, type DefaultVideo, type Level } from '../data/defaultVideos';
+import {
+  EXAMPLE_COMMONS_URL,
+  describeInputProblem,
+  fetchVideoMetas,
+  metaKey,
+  parseCommonsInput,
+  type VideoMeta,
+} from '../lib/commons';
 import { formatDuration } from '../lib/format';
+import { filterVideos, type LevelFilter as Filter } from '../lib/library';
 import { watchHref } from '../lib/route';
+import { Icon, type IconName } from './Icon';
+
+const FILTERS: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, ...LEVELS.map((l) => ({ id: l.id, label: l.label }))];
+
+const STEPS: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'headphones', title: 'Listen', text: 'The video pauses after every sentence.' },
+  { icon: 'keyboard', title: 'Type', text: 'Write what you heard, letter by letter.' },
+  { icon: 'chart', title: 'Review', text: 'See your accuracy, speed and missed words.' },
+];
+
+const PAGE_SIZE = 24;
+const META_BATCH = 50;
 
 export function Home() {
   const [metas, setMetas] = useState<Map<string, VideoMeta>>(new Map());
-  const [input, setInput] = useState('');
-  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
+  // Load thumbnails and durations in batches so the first cards fill in quickly.
   useEffect(() => {
     let cancelled = false;
-    fetchVideoMetas(DEFAULT_VIDEOS.map((v) => v.file))
-      .then((result) => !cancelled && setMetas(result))
-      .catch(() => {
-        // Cards still work without thumbnails and durations.
-      });
+    (async () => {
+      const files = DEFAULT_VIDEOS.map((v) => v.file);
+      for (let i = 0; i < files.length && !cancelled; i += META_BATCH) {
+        const batch = await fetchVideoMetas(files.slice(i, i + META_BATCH));
+        if (!cancelled) setMetas((prev) => new Map([...prev, ...batch]));
+      }
+    })().catch(() => {
+      // Cards still work without thumbnails and durations.
+    });
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const matches = filterVideos(DEFAULT_VIDEOS, filter, query);
+  const visible = matches.slice(0, limit);
+
+  return (
+    <div className="home">
+      <section className="hero">
+        <span className="pill">Free · No sign-up · Nothing stored</span>
+        <h1>
+          Train your ear.
+          <br />
+          <span className="accent-text">Type what you hear.</span>
+        </h1>
+        <p className="lead">
+          Practice English with real videos, one sentence at a time. Listen, type what you heard, and see how much you
+          really understood.
+        </p>
+        <ol className="steps">
+          {STEPS.map((step) => (
+            <li key={step.title}>
+              <span className="step-icon">
+                <Icon name={step.icon} size={20} />
+              </span>
+              <span className="step-text">
+                <strong>{step.title}</strong>
+                <span>{step.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="library" aria-labelledby="library-title">
+        <div className="section-head">
+          <h2 id="library-title">
+            Pick a video <span className="count-badge">{DEFAULT_VIDEOS.length}</span>
+          </h2>
+          <a className="link-btn" href="#own-video-title">
+            Use your own video
+          </a>
+        </div>
+        <div className="library-tools">
+          <div className="input-wrap search">
+            <Icon name="search" size={18} />
+            <input
+              type="search"
+              placeholder="Search topics or titles…"
+              aria-label="Search videos"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setLimit(PAGE_SIZE);
+              }}
+            />
+          </div>
+          <div className="segmented" role="group" aria-label="Filter by level">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={filter === f.id ? 'active' : ''}
+                aria-pressed={filter === f.id}
+                onClick={() => {
+                  setFilter(f.id);
+                  setLimit(PAGE_SIZE);
+                }}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {matches.length === 0 ? (
+          <p className="empty muted">No videos match your search.</p>
+        ) : (
+          <div className="grid">
+            {visible.map((video) => (
+              <VideoCard key={video.file} video={video} meta={metas.get(metaKey(video.file))} />
+            ))}
+          </div>
+        )}
+        {matches.length > visible.length && (
+          <div className="more">
+            <button type="button" className="btn" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+              Show more
+            </button>
+            <span className="muted">
+              Showing {visible.length} of {matches.length}
+            </span>
+          </div>
+        )}
+      </section>
+
+      <OwnVideoForm />
+    </div>
+  );
+}
+
+function OwnVideoForm() {
+  const [input, setInput] = useState('');
+  const [error, setError] = useState('');
+
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    const problem = describeInputProblem(input);
     const file = parseCommonsInput(input);
-    if (!file) {
-      setError('Paste a Wikimedia Commons video link, e.g. https://commons.wikimedia.org/wiki/File:Example.webm');
+    if (problem || !file) {
+      setError(problem ?? 'That link could not be read.');
       return;
     }
     window.location.hash = watchHref(file);
   };
 
   return (
-    <div className="home">
-      <section className="hero">
-        <h1>Practice English by typing what you hear</h1>
-        <p>
-          Pick a video. It plays one sentence at a time and pauses. Type what you heard, letter by letter. When the
-          video ends, you see your accuracy, speed and the words you missed.
-        </p>
-        <form className="paste-form" onSubmit={onSubmit}>
-          <label htmlFor="commons-url" className="visually-hidden">
-            Wikimedia Commons video link
-          </label>
+    <section className="panel own-video" aria-labelledby="own-video-title">
+      <h2 id="own-video-title">Use your own video</h2>
+      <p className="muted">
+        Any video on Wikimedia Commons with <strong>English subtitles</strong> works. Open the video's page on Commons,
+        copy the link from your browser's address bar and paste it here.
+      </p>
+      <form className="paste-form" onSubmit={onSubmit} noValidate>
+        <label htmlFor="commons-url" className="visually-hidden">
+          Wikimedia Commons video link
+        </label>
+        <div className={`input-wrap ${error ? 'invalid' : ''}`}>
+          <Icon name="link" size={18} />
           <input
             id="commons-url"
-            type="text"
-            placeholder="Or paste a Wikimedia Commons video link…"
+            type="url"
+            inputMode="url"
+            placeholder="https://commons.wikimedia.org/wiki/File:…"
             value={input}
+            aria-invalid={error ? true : undefined}
+            aria-describedby="commons-url-help"
             onChange={(e) => {
               setInput(e.target.value);
               setError('');
             }}
           />
-          <button type="submit" className="btn btn-primary">
-            Start
-          </button>
-        </form>
-        {error && <p className="form-error">{error}</p>}
-        <p className="muted small">The video needs English subtitles on Commons.</p>
-      </section>
-
-      {LEVELS.map((level) => {
-        const videos = DEFAULT_VIDEOS.filter((v) => v.level === level.id);
-        return (
-          <section key={level.id} className="level">
-            <div className="level-head">
-              <h2>{level.label}</h2>
-              <span className="muted">{level.hint}</span>
-            </div>
-            <div className="grid">
-              {videos.map((video) => (
-                <VideoCard key={video.file} video={video} meta={metas.get(metaKey(video.file))} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+        </div>
+        <button type="submit" className="btn btn-primary">
+          Start
+        </button>
+      </form>
+      {error && (
+        <p className="form-error" role="alert">
+          <Icon name="alert" size={16} />
+          {error}
+        </p>
+      )}
+      <div className="example" id="commons-url-help">
+        <span className="example-label">Example link</span>
+        <code>{EXAMPLE_COMMONS_URL}</code>
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => {
+            setInput(EXAMPLE_COMMONS_URL);
+            setError('');
+          }}
+        >
+          Use this example
+        </button>
+      </div>
+    </section>
   );
 }
+
+const LEVEL_LABEL: Record<Level, string> = Object.fromEntries(LEVELS.map((l) => [l.id, l.label])) as Record<Level, string>;
 
 function VideoCard({ video, meta }: { video: DefaultVideo; meta?: VideoMeta }) {
   return (
     <a className="card" href={watchHref(video.file)}>
       <div className="thumb">
-        {meta?.thumbUrl ? <img src={meta.thumbUrl} alt="" loading="lazy" /> : <div className="thumb-placeholder" />}
+        {meta?.thumbUrl && <img src={meta.thumbUrl} alt="" loading="lazy" />}
         {meta && meta.durationSec > 0 && <span className="duration">{formatDuration(meta.durationSec)}</span>}
       </div>
       <div className="card-body">
-        <span className="chip">{video.topic}</span>
+        <span className="card-meta">
+          <span className={`level-dot ${video.level}`} aria-hidden="true" />
+          {LEVEL_LABEL[video.level]} · {video.topic}
+        </span>
         <h3>{video.title}</h3>
       </div>
     </a>

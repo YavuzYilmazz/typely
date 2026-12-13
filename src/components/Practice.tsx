@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { fetchEnglishSubtitles, fetchVideoMeta, type VideoMeta, type VideoSource } from '../lib/commons';
+import { LoadError, loadVideo, type LoadErrorCode, type VideoMeta, type VideoSource } from '../lib/commons';
 import { summarize, type SegmentResult, type SessionSummary } from '../lib/metrics';
 import { buildSegments } from '../lib/segments';
 import {
@@ -11,9 +11,9 @@ import {
   typeChar,
   type TypingState,
 } from '../lib/typing';
-import type { Cue } from '../lib/vtt';
-import { parseVtt } from '../lib/vtt';
+import { parseVtt, type Cue } from '../lib/vtt';
 import { DictationLine } from './DictationLine';
+import { Icon, type IconName } from './Icon';
 import { Results } from './Results';
 
 /** Start playback slightly before the cue so the first syllable is not clipped. */
@@ -25,51 +25,112 @@ const SPEEDS = [1, 0.75, 0.5];
 
 type LoadState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; code: LoadErrorCode }
   | { status: 'ready'; meta: VideoMeta; segments: Cue[] };
+
+const ERROR_COPY: Record<LoadErrorCode, { icon: IconName; title: string; body: string; retry: boolean }> = {
+  'not-found': {
+    icon: 'alert',
+    title: 'Video not found',
+    body: "We couldn't find this file on Wikimedia Commons. Check that you copied the whole link.",
+    retry: false,
+  },
+  'no-subtitles': {
+    icon: 'alert',
+    title: 'No English subtitles',
+    body: "This video exists, but it has no English subtitles on Commons, so there's nothing to dictate. Pick one of our videos or try another link.",
+    retry: false,
+  },
+  'rate-limited': {
+    icon: 'clock',
+    title: 'Wikimedia is busy',
+    body: 'Too many requests right now. Wait a few seconds and try again.',
+    retry: true,
+  },
+  network: {
+    icon: 'alert',
+    title: 'No connection',
+    body: "We couldn't reach Wikimedia Commons. Check your internet connection and try again.",
+    retry: true,
+  },
+  server: {
+    icon: 'alert',
+    title: 'Something went wrong',
+    body: 'Wikimedia Commons returned an unexpected error. Please try again in a moment.',
+    retry: true,
+  },
+};
 
 export function Practice({ file }: { file: string }) {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchVideoMeta(file), fetchEnglishSubtitles(file)])
-      .then(([meta, vtt]) => {
+    setLoad({ status: 'loading' });
+    loadVideo(file)
+      .then(({ meta, vtt }) => {
         if (cancelled) return;
-        if (!meta) {
-          setLoad({ status: 'error', message: 'This video could not be found on Wikimedia Commons.' });
-          return;
-        }
         const segments = buildSegments(parseVtt(vtt));
-        if (segments.length === 0) {
-          setLoad({ status: 'error', message: 'This video has no English subtitles on Commons yet.' });
-          return;
-        }
-        setLoad({ status: 'ready', meta, segments });
+        setLoad(segments.length > 0 ? { status: 'ready', meta, segments } : { status: 'error', code: 'no-subtitles' });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setLoad({ status: 'error', message: error instanceof Error ? error.message : 'Something went wrong.' });
+        setLoad({ status: 'error', code: error instanceof LoadError ? error.code : 'server' });
       });
     return () => {
       cancelled = true;
     };
-  }, [file]);
+  }, [file, attempt]);
 
   if (load.status === 'loading') {
-    return <p className="status">Loading video and subtitles…</p>;
-  }
-  if (load.status === 'error') {
     return (
-      <div className="status">
-        <p>{load.message}</p>
-        <a className="btn" href="#/">
-          Back to videos
-        </a>
+      <div className="practice">
+        <BackLink />
+        <div className="skeleton player" />
+        <div className="skeleton dictation-skeleton" />
+        <p className="sr-only" role="status">
+          Loading video and subtitles…
+        </p>
       </div>
     );
   }
+
+  if (load.status === 'error') {
+    const copy = ERROR_COPY[load.code];
+    return (
+      <div className="practice">
+        <BackLink />
+        <div className="panel error-panel" role="alert">
+          <span className="error-icon">
+            <Icon name={copy.icon} size={24} />
+          </span>
+          <h1>{copy.title}</h1>
+          <p className="muted">{copy.body}</p>
+          <div className="actions">
+            {copy.retry && (
+              <button className="btn btn-primary" onClick={() => setAttempt((a) => a + 1)}>
+                <Icon name="refresh" /> Try again
+              </button>
+            )}
+            <a className={`btn ${copy.retry ? '' : 'btn-primary'}`} href="#/">
+              <Icon name="back" /> Browse videos
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return <Session meta={load.meta} segments={load.segments} />;
+}
+
+function BackLink() {
+  return (
+    <a href="#/" className="back">
+      <Icon name="back" size={16} /> All videos
+    </a>
+  );
 }
 
 interface SegmentStats {
@@ -287,54 +348,76 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
     return <Results summary={summary} meta={meta} onRestart={restart} />;
   }
 
-  const progress = started ? (index / segments.length) * 100 : 0;
+  const done = started && isComplete(typing);
+  const progress = started ? ((index + (done ? 1 : 0)) / segments.length) * 100 : 0;
 
   return (
     <div className="practice">
-      <div className="practice-head">
-        <a href="#/" className="back">
-          ← All videos
-        </a>
-        <h1>{meta.title}</h1>
-      </div>
+      <BackLink />
+      <h1 className="practice-title">{meta.title}</h1>
 
       <div className="player">
         <video
           ref={videoRef}
           src={src}
-          preload="auto"
+          poster={meta.thumbUrl}
+          preload="metadata"
           playsInline
           onClick={replay}
           onError={() => setVideoError(true)}
         />
         {!started && !videoError && (
           <button className="start-overlay" onClick={start}>
-            <span className="start-button">▶ Start dictation</span>
-            <span className="muted">{segments.length} sentences</span>
+            <span className="start-button">
+              <Icon name="play" size={18} /> Start dictation
+            </span>
+            <span className="start-sub">{segments.length} sentences · turn your sound on</span>
           </button>
         )}
         {videoError && (
-          <div className="start-overlay static">
-            <span>This video cannot be played in your browser.</span>
+          <div className="start-overlay static" role="alert">
+            <Icon name="alert" size={28} />
+            <strong>This video can't be played in your browser.</strong>
+            <span className="start-sub">
+              Try Chrome or Firefox, or{' '}
+              <a href={meta.pageUrl} target="_blank" rel="noreferrer">
+                open it on Commons
+              </a>
+              .
+            </span>
           </div>
         )}
       </div>
 
-      <div className="progress" aria-hidden="true">
-        <div className="progress-bar" style={{ width: `${progress}%` }} />
-      </div>
-
       <div
-        className={`dictation ${started ? '' : 'disabled'}`}
+        className={`dictation ${started ? '' : 'idle'} ${done ? 'done' : ''}`}
         onClick={() => inputRef.current?.focus()}
       >
-        <div className="dictation-meta">
-          <span>
-            Sentence {started ? index + 1 : 0} / {segments.length}
+        <div className="dictation-top">
+          <span className="counter">
+            {started ? (
+              <>
+                Sentence <strong>{index + 1}</strong> of {segments.length}
+              </>
+            ) : (
+              'Ready when you are'
+            )}
           </span>
-          <span className="muted">Type the letters — spaces and punctuation fill in automatically.</span>
+          {done && (
+            <span className="done-badge">
+              <Icon name="check" size={14} /> Nice
+            </span>
+          )}
         </div>
-        <DictationLine state={typing} wrongKey={wrongKey} />
+        <div className="progress" aria-hidden="true">
+          <div className="progress-bar" style={{ width: `${progress}%` }} />
+        </div>
+        {started ? (
+          <DictationLine state={typing} wrongKey={wrongKey} />
+        ) : (
+          <p className="idle-text">Press Start, listen to the sentence, then type what you heard.</p>
+        )}
+        <p className="dictation-help">Just type the letters — spaces and punctuation fill in automatically.</p>
         <input
           ref={inputRef}
           className="capture"
@@ -344,6 +427,7 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
+          enterKeyHint="send"
           onKeyDown={onKeyDown}
           onChange={onChange}
           disabled={!started}
@@ -351,22 +435,18 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
       </div>
 
       <div className="controls">
-        <button className="btn" onClick={replay} disabled={!started}>
-          ↺ Replay <kbd>Enter</kbd>
-        </button>
-        <button className="btn" onClick={hint} disabled={!started}>
-          💡 Hint <kbd>Tab</kbd>
-        </button>
-        <button className="btn" onClick={skip} disabled={!started}>
-          ⏭ Skip <kbd>Shift</kbd>+<kbd>Enter</kbd>
-        </button>
-        <button className="btn" onClick={cycleSpeed}>
-          Speed {rate}×
-        </button>
+        <ControlButton icon="replay" label="Replay" keys={['Enter']} onClick={replay} disabled={!started} />
+        <ControlButton icon="hint" label="Hint" keys={['Tab']} onClick={hint} disabled={!started} />
+        <ControlButton icon="skip" label="Skip" keys={['Shift', 'Enter']} onClick={skip} disabled={!started} />
+        <ControlButton icon="speed" label={`${rate}×`} onClick={cycleSpeed} />
       </div>
 
-      <p className="attribution muted small">
-        Video: <a href={meta.pageUrl} target="_blank" rel="noreferrer">{meta.title}</a> by {meta.author},{' '}
+      <p className="attribution">
+        Video:{' '}
+        <a href={meta.pageUrl} target="_blank" rel="noreferrer">
+          {meta.title}
+        </a>{' '}
+        by {meta.author},{' '}
         {meta.licenseUrl ? (
           <a href={meta.licenseUrl} target="_blank" rel="noreferrer">
             {meta.license}
@@ -377,5 +457,36 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
         , via Wikimedia Commons.
       </p>
     </div>
+  );
+}
+
+interface ControlButtonProps {
+  icon: IconName;
+  label: string;
+  keys?: string[];
+  onClick: () => void;
+  disabled?: boolean;
+}
+
+function ControlButton({ icon, label, keys, onClick, disabled }: ControlButtonProps) {
+  return (
+    <button
+      type="button"
+      className="control"
+      // Keep focus on the hidden input so typing continues after a click.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      <Icon name={icon} size={18} />
+      <span className="control-label">{label}</span>
+      {keys && (
+        <span className="control-keys">
+          {keys.map((k) => (
+            <kbd key={k}>{k}</kbd>
+          ))}
+        </span>
+      )}
+    </button>
   );
 }

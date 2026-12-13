@@ -151,16 +151,76 @@ export function parseVideoInfoResponse(json: ApiQueryResponse): Map<string, Vide
   return metas;
 }
 
+export const EXAMPLE_COMMONS_URL = 'https://commons.wikimedia.org/wiki/File:Elephants_Dream_(2006).webm';
+
+/** Explains why a pasted link cannot be used, or returns null when it looks valid. */
+export function describeInputProblem(input: string): string | null {
+  const value = input.trim();
+  if (!value) return 'Paste a video link first.';
+  if (/(^|\.|\/)(youtube\.com|youtu\.be)/i.test(value)) {
+    return "YouTube links aren't supported yet. Paste a Wikimedia Commons video link instead.";
+  }
+  if (!parseCommonsInput(value)) {
+    return "That doesn't look like a Wikimedia Commons video link. It should look like the example below.";
+  }
+  return null;
+}
+
+export type LoadErrorCode = 'not-found' | 'no-subtitles' | 'rate-limited' | 'network' | 'server';
+
+/** A typed loading failure so the UI can show a specific message and action. */
+export class LoadError extends Error {
+  readonly code: LoadErrorCode;
+
+  constructor(code: LoadErrorCode, message: string) {
+    super(message);
+    this.name = 'LoadError';
+    this.code = code;
+  }
+}
+
+/** Waits before retrying after HTTP 429 (Wikimedia rate limiting). */
+const RETRY_DELAYS_MS = [1000, 3000];
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function request(url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(url);
+    } catch {
+      throw new LoadError('network', "Couldn't reach Wikimedia Commons.");
+    }
+    if (response.status !== 429) return response;
+    if (attempt >= RETRY_DELAYS_MS.length) {
+      throw new LoadError('rate-limited', 'Wikimedia Commons is receiving too many requests.');
+    }
+    await wait(RETRY_DELAYS_MS[attempt]);
+  }
+}
+
 function apiUrl(params: Record<string, string>): string {
   const url = new URL(API);
   for (const [key, value] of Object.entries({ ...params, origin: '*' })) url.searchParams.set(key, value);
   return url.toString();
 }
 
-/** Fetches metadata for up to 50 files in a single request. */
+/** MediaWiki accepts at most 50 titles per query. */
+const MAX_TITLES_PER_QUERY = 50;
+
+/** Fetches metadata for any number of files, 50 per request. */
 export async function fetchVideoMetas(files: string[]): Promise<Map<string, VideoMeta>> {
+  const metas = new Map<string, VideoMeta>();
+  for (let i = 0; i < files.length; i += MAX_TITLES_PER_QUERY) {
+    const chunk = await fetchVideoMetaChunk(files.slice(i, i + MAX_TITLES_PER_QUERY));
+    chunk.forEach((meta, key) => metas.set(key, meta));
+  }
+  return metas;
+}
+
+async function fetchVideoMetaChunk(files: string[]): Promise<Map<string, VideoMeta>> {
   if (files.length === 0) return new Map();
-  const response = await fetch(
+  const response = await request(
     apiUrl({
       action: 'query',
       format: 'json',
@@ -171,7 +231,7 @@ export async function fetchVideoMetas(files: string[]): Promise<Map<string, Vide
       viextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|ObjectName',
     }),
   );
-  if (!response.ok) throw new Error(`Wikimedia Commons request failed (${response.status}).`);
+  if (!response.ok) throw new LoadError('server', `Wikimedia Commons returned an error (${response.status}).`);
   return parseVideoInfoResponse((await response.json()) as ApiQueryResponse);
 }
 
@@ -179,13 +239,25 @@ export async function fetchVideoMeta(file: string): Promise<VideoMeta | null> {
   return (await fetchVideoMetas([file])).get(metaKey(file)) ?? null;
 }
 
-/** Returns the English subtitles as WebVTT, or an empty string when the file has none. */
+/**
+ * Returns the English subtitles as WebVTT, or an empty string when the file has none.
+ * Commons answers 400 (not 404) when a file has no track in the requested language.
+ */
 export async function fetchEnglishSubtitles(file: string): Promise<string> {
-  const response = await fetch(
+  const response = await request(
     apiUrl({ action: 'timedtext', title: `File:${file}`, lang: 'en', trackformat: 'vtt' }),
   );
-  if (response.status === 404) return '';
-  if (!response.ok) throw new Error(`Could not load subtitles (${response.status}).`);
+  if (response.status === 400 || response.status === 404) return '';
+  if (!response.ok) throw new LoadError('server', `Could not load subtitles (${response.status}).`);
   const text = await response.text();
   return text.includes('-->') ? text : '';
+}
+
+/** Loads everything a practice session needs, or throws a LoadError explaining what is missing. */
+export async function loadVideo(file: string): Promise<{ meta: VideoMeta; vtt: string }> {
+  const meta = await fetchVideoMeta(file);
+  if (!meta) throw new LoadError('not-found', 'This file does not exist on Wikimedia Commons.');
+  const vtt = await fetchEnglishSubtitles(file);
+  if (!vtt) throw new LoadError('no-subtitles', 'This video has no English subtitles on Wikimedia Commons.');
+  return { meta, vtt };
 }
