@@ -47,13 +47,13 @@ export const DEFAULT_VIDEOS: DefaultVideo[] = [
   {
     file: 'Wikipedia video tutorial-2-Reliability-en.ogv',
     title: 'Can you trust Wikipedia?',
-    topic: 'Internet',
+    topic: 'Technology',
     level: 'intermediate',
   },
   {
     file: "What's Up- October 2025 Skywatching Tips from NASA (JPL-20250930-WHATSUf-0001-Whats Up October 2025cc).webm",
     title: 'Skywatching tips: October 2025',
-    topic: 'Astronomy',
+    topic: 'Space',
     level: 'intermediate',
   },
   {
@@ -77,13 +77,13 @@ export const DEFAULT_VIDEOS: DefaultVideo[] = [
   {
     file: 'NASA Minute May 1, 2026.webm',
     title: 'NASA Minute: May 1, 2026',
-    topic: 'News',
+    topic: 'Space',
     level: 'advanced',
   },
   {
     file: 'Why Untitled Goose Game Became a Symbol of Resistance.webm',
     title: 'A goose game becomes a protest symbol',
-    topic: 'Games',
+    topic: 'Culture',
     level: 'advanced',
   },
 ];

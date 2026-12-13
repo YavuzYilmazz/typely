@@ -9,7 +9,7 @@ import {
   type VideoMeta,
 } from '../lib/commons';
 import { formatDuration } from '../lib/format';
-import { filterVideos, type LevelFilter as Filter } from '../lib/library';
+import { filterVideos, topicCounts, type LevelFilter as Filter } from '../lib/library';
 import { watchHref } from '../lib/route';
 import { Icon, type IconName } from './Icon';
 
@@ -23,10 +23,12 @@ const STEPS: { icon: IconName; title: string; text: string }[] = [
 
 const PAGE_SIZE = 24;
 const META_BATCH = 50;
+const TOPICS = topicCounts(DEFAULT_VIDEOS);
 
 export function Home() {
   const [metas, setMetas] = useState<Map<string, VideoMeta>>(new Map());
   const [filter, setFilter] = useState<Filter>('all');
+  const [topic, setTopic] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
 
@@ -47,7 +49,7 @@ export function Home() {
     };
   }, []);
 
-  const matches = filterVideos(DEFAULT_VIDEOS, filter, query);
+  const matches = filterVideos(DEFAULT_VIDEOS, { level: filter, topic, query });
   const visible = matches.slice(0, limit);
 
   return (
@@ -118,8 +120,49 @@ export function Home() {
             ))}
           </div>
         </div>
+        <div className="topics" role="group" aria-label="Filter by topic">
+          <button
+            type="button"
+            className={`topic-chip ${topic === null ? 'active' : ''}`}
+            aria-pressed={topic === null}
+            onClick={() => {
+              setTopic(null);
+              setLimit(PAGE_SIZE);
+            }}
+          >
+            All topics
+          </button>
+          {TOPICS.map((t) => (
+            <button
+              key={t.topic}
+              type="button"
+              className={`topic-chip ${topic === t.topic ? 'active' : ''}`}
+              aria-pressed={topic === t.topic}
+              onClick={() => {
+                setTopic(topic === t.topic ? null : t.topic);
+                setLimit(PAGE_SIZE);
+              }}
+            >
+              {t.topic}
+              <span className="topic-count">{t.count}</span>
+            </button>
+          ))}
+        </div>
         {matches.length === 0 ? (
-          <p className="empty muted">No videos match your search.</p>
+          <div className="empty">
+            <p className="muted">No videos match these filters.</p>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                setFilter('all');
+                setTopic(null);
+                setQuery('');
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
         ) : (
           <div className="grid">
             {visible.map((video) => (

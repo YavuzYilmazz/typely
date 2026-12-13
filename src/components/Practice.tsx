@@ -167,6 +167,7 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
   const [rate, setRate] = useState(1);
   const [wrongKey, setWrongKey] = useState(0);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
+  const [endedEarly, setEndedEarly] = useState(false);
   const [videoError, setVideoError] = useState(false);
 
   const src = useMemo(() => pickPlayableSource(meta.sources), [meta.sources]);
@@ -309,6 +310,35 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
     inputRef.current?.focus();
   };
 
+  /** Ends the session now and shows results for the sentences attempted so far. */
+  const finishEarly = () => {
+    if (!started) return;
+    if (!window.confirm('End the session now and see your results so far?')) {
+      inputRef.current?.focus();
+      return;
+    }
+    window.clearTimeout(advanceTimerRef.current);
+    // A sentence already completed is in the results; an unfinished one counts as partial.
+    const stats = statsRef.current;
+    if (!advancingRef.current && (stats.firstKeyAt !== null || stats.hints > 0)) {
+      resultsRef.current.push({
+        correct: stats.correct,
+        wrong: stats.wrong,
+        hints: stats.hints,
+        replays: stats.replays,
+        skipped: false,
+        partial: true,
+        typingMs: stats.firstKeyAt === null ? 0 : performance.now() - stats.firstKeyAt,
+        missedWords: missedWords(typingRef.current),
+      });
+    }
+    advancingRef.current = true;
+    videoRef.current?.pause();
+    stopAtRef.current = null;
+    setEndedEarly(true);
+    setSummary(summarize(resultsRef.current, performance.now() - sessionStartRef.current));
+  };
+
   const cycleSpeed = () => {
     const nextRate = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length];
     rateRef.current = nextRate;
@@ -338,6 +368,7 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
   // returns to the start overlay instead of playing immediately.
   const restart = () => {
     setSummary(null);
+    setEndedEarly(false);
     setStarted(false);
     setIndex(0);
     setWrongKey(0);
@@ -345,7 +376,15 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
   };
 
   if (summary) {
-    return <Results summary={summary} meta={meta} onRestart={restart} />;
+    return (
+      <Results
+        summary={summary}
+        meta={meta}
+        videoSegments={segments.length}
+        endedEarly={endedEarly}
+        onRestart={restart}
+      />
+    );
   }
 
   const done = started && isComplete(typing);
@@ -439,6 +478,7 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
         <ControlButton icon="hint" label="Hint" keys={['Tab']} onClick={hint} disabled={!started} />
         <ControlButton icon="skip" label="Skip" keys={['Shift', 'Enter']} onClick={skip} disabled={!started} />
         <ControlButton icon="speed" label={`${rate}×`} onClick={cycleSpeed} />
+        <ControlButton icon="flag" label="Finish" onClick={finishEarly} disabled={!started} variant="finish" />
       </div>
 
       <p className="attribution">
@@ -466,13 +506,14 @@ interface ControlButtonProps {
   keys?: string[];
   onClick: () => void;
   disabled?: boolean;
+  variant?: 'finish';
 }
 
-function ControlButton({ icon, label, keys, onClick, disabled }: ControlButtonProps) {
+function ControlButton({ icon, label, keys, onClick, disabled, variant }: ControlButtonProps) {
   return (
     <button
       type="button"
-      className="control"
+      className={`control ${variant ?? ''}`}
       // Keep focus on the hidden input so typing continues after a click.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
