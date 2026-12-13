@@ -1,3 +1,5 @@
+import { LIBRARY_VIDEOS } from './libraryVideos';
+
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 
 export interface DefaultVideo {
@@ -13,7 +15,7 @@ export interface DefaultVideo {
  * Levels are based on speaking speed (words per minute) and vocabulary.
  * Only references are kept here; no media or subtitle text is bundled.
  */
-export const DEFAULT_VIDEOS: DefaultVideo[] = [
+export const CURATED_VIDEOS: DefaultVideo[] = [
   {
     file: 'Space Station Astronauts Collect Blood Samples for Science (jsc2025m000037).webm',
     title: 'Astronauts draw their own blood',
@@ -86,6 +88,12 @@ export const DEFAULT_VIDEOS: DefaultVideo[] = [
     topic: 'Culture',
     level: 'advanced',
   },
+];
+
+/** Curated videos first, then the generated library (duplicates removed). */
+export const DEFAULT_VIDEOS: DefaultVideo[] = [
+  ...CURATED_VIDEOS,
+  ...LIBRARY_VIDEOS.filter((v) => !CURATED_VIDEOS.some((c) => c.file === v.file)),
 ];
 
 export const LEVELS: { id: Level; label: string; hint: string }[] = [
