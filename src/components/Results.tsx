@@ -79,6 +79,7 @@ export function Results({ summary, meta, videoSegments, endedEarly, challenge, o
         </span>
       </div>
 
+      <div className="results-grid">
       <section className="panel">
         <h2>Words to review</h2>
         {summary.topMissed.length === 0 ? (
@@ -96,6 +97,7 @@ export function Results({ summary, meta, videoSegments, endedEarly, challenge, o
       </section>
 
       {typedAnything && <SharePanel file={meta.file} title={meta.title} result={mine} />}
+      </div>
 
       <div className="actions">
         <button className="btn btn-primary" onClick={onRestart}>

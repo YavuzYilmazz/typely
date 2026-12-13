@@ -11,7 +11,9 @@ import {
 import { formatDuration } from '../lib/format';
 import { filterVideos, topicCounts, type LevelFilter as Filter } from '../lib/library';
 import { watchHref } from '../lib/route';
+import { createTypingState, typeChar } from '../lib/typing';
 import { CommonsSearch } from './CommonsSearch';
+import { DictationLine } from './DictationLine';
 import { Icon, type IconName } from './Icon';
 
 const FILTERS: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, ...LEVELS.map((l) => ({ id: l.id, label: l.label }))];
@@ -56,6 +58,7 @@ export function Home() {
   return (
     <div className="home">
       <section className="hero">
+        <div className="hero-text">
         <span className="pill">Free · No sign-up · Nothing stored</span>
         <h1>
           Train your ear.
@@ -79,6 +82,8 @@ export function Home() {
             </li>
           ))}
         </ol>
+        </div>
+        <HeroPreview />
       </section>
 
       <section className="library" aria-labelledby="library-title">
@@ -277,5 +282,41 @@ function VideoCard({ video, meta }: { video: DefaultVideo; meta?: VideoMeta }) {
         <h3>{video.title}</h3>
       </div>
     </a>
+  );
+}
+
+const PREVIEW_SENTENCE = 'Is polar ice melting? The simple answer is yes.';
+const PREVIEW_TYPED = 'ispolaricemeltingthesim';
+
+/** Static demo of the dictation screen, built with the real typing engine. */
+const PREVIEW_STATE = Array.from(PREVIEW_TYPED).reduce(
+  (state, key) => typeChar(state, key).state,
+  createTypingState(PREVIEW_SENTENCE),
+);
+
+function HeroPreview() {
+  return (
+    <div className="hero-preview" aria-hidden="true">
+      <div className="preview-window">
+        <div className="preview-player">
+          <span className="preview-play">
+            <Icon name="replay" size={20} />
+          </span>
+          <span className="preview-caption">Listening to sentence 3…</span>
+        </div>
+        <div className="preview-body">
+          <div className="dictation-top">
+            <span className="counter">
+              Sentence <strong>3</strong> of 24
+            </span>
+            <span className="preview-accuracy">96% accuracy</span>
+          </div>
+          <div className="progress">
+            <div className="progress-bar" style={{ width: '12%' }} />
+          </div>
+          <DictationLine state={PREVIEW_STATE} wrongKey={0} />
+        </div>
+      </div>
+    </div>
   );
 }
