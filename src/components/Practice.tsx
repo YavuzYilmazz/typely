@@ -89,8 +89,15 @@ export function Practice({ file, challenge }: { file: string; challenge: Challen
     return (
       <div className="practice">
         <BackLink />
-        <div className="skeleton player" />
-        <div className="skeleton dictation-skeleton" />
+        <div className="practice-layout">
+          <div className="practice-main">
+            <div className="skeleton player" />
+            <div className="skeleton dictation-skeleton" />
+          </div>
+          <div className="session-side">
+            <div className="skeleton side-skeleton" />
+          </div>
+        </div>
         <p className="sr-only" role="status">
           Loading video and subtitles…
         </p>
@@ -172,6 +179,8 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
   const [endedEarly, setEndedEarly] = useState(false);
   /** Finish was pressed; the controls show an inline confirmation instead of a browser dialog. */
   const [confirmingFinish, setConfirmingFinish] = useState(false);
+  /** Sentences finished so far, shown in the session panel. */
+  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [videoError, setVideoError] = useState(false);
 
   const src = useMemo(() => pickPlayableSource(meta.sources), [meta.sources]);
@@ -236,6 +245,7 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
 
   const start = () => {
     resultsRef.current = [];
+    setHistory([]);
     sessionStartRef.current = performance.now();
     setStarted(true);
     goTo(0);
@@ -252,6 +262,13 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
       typingMs: stats.firstKeyAt === null ? 0 : performance.now() - stats.firstKeyAt,
       missedWords: missedWords(finalState),
     });
+    const text = segments[indexRef.current]?.text ?? '';
+    const outcome: HistoryItem['outcome'] = skipped
+      ? 'skipped'
+      : stats.wrong > 0 || stats.hints > 0
+        ? 'mistakes'
+        : 'perfect';
+    setHistory((prev) => [...prev, { text, outcome }]);
     advancingRef.current = true;
 
     const next = indexRef.current + 1;
@@ -391,6 +408,12 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
 
   const done = started && isComplete(typing);
   const progress = started ? ((index + (done ? 1 : 0)) / segments.length) * 100 : 0;
+  // Live numbers for the session panel: finished sentences plus the one in progress.
+  const live = summarize(resultsRef.current, 0);
+  const liveCorrect = resultsRef.current.reduce((n, r) => n + r.correct, 0) + statsRef.current.correct;
+  const liveKeys = live.keystrokes + statsRef.current.correct + statsRef.current.wrong;
+  const liveHints = live.hints + statsRef.current.hints;
+  const liveReplays = live.replays + statsRef.current.replays;
 
   return (
     <div className="practice">
@@ -398,6 +421,8 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
       <h1 className="practice-title">{meta.title}</h1>
       {challenge && <ChallengeBanner challenge={challenge} />}
 
+      <div className="practice-layout">
+      <div className="practice-main">
       <div className="player">
         <video
           ref={videoRef}
@@ -514,6 +539,53 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
           />
         </div>
       )}
+      </div>
+
+      <aside className="session-side" aria-label="Session">
+        <section className="panel session-card">
+          <h2>Session</h2>
+          <p className="session-progress-text">
+            <strong>{history.length}</strong> of {segments.length} sentences done
+          </p>
+          <div className="progress" aria-hidden="true">
+            <div className="progress-bar" style={{ width: `${(history.length / segments.length) * 100}%` }} />
+          </div>
+          <dl className="live-stats">
+            <div>
+              <dt>Accuracy</dt>
+              <dd>{liveKeys > 0 ? `${Math.round((liveCorrect / liveKeys) * 100)}%` : '—'}</dd>
+            </div>
+            <div>
+              <dt>Hints</dt>
+              <dd>{liveHints}</dd>
+            </div>
+            <div>
+              <dt>Replays</dt>
+              <dd>{liveReplays}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="panel history-card">
+          <h2>Transcript so far</h2>
+          {history.length === 0 ? (
+            <p className="muted small">Sentences you finish will appear here.</p>
+          ) : (
+            <ol className="history" reversed>
+              {[...history].reverse().map((item, i) => (
+                <li key={history.length - i} className={item.outcome}>
+                  <span className="history-dot" aria-hidden="true" />
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="history-legend muted small">
+            <span className="history-dot perfect" aria-hidden="true" /> perfect
+            <span className="history-dot mistakes" aria-hidden="true" /> with mistakes or hints
+            <span className="history-dot skipped" aria-hidden="true" /> skipped
+          </p>
+        </section>
 
       <p className="attribution">
         Video:{' '}
@@ -530,8 +602,15 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
         )}
         , via Wikimedia Commons.
       </p>
+      </aside>
+      </div>
     </div>
   );
+}
+
+interface HistoryItem {
+  text: string;
+  outcome: 'perfect' | 'mistakes' | 'skipped';
 }
 
 interface ControlButtonProps {
