@@ -1533,3 +1533,54 @@ kbd {
     border-right: 0;
   }
 }
+
+/* Inline confirmation that replaces the controls row (no browser dialogs). */
+.finish-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: var(--accent-soft);
+  animation: fade-in 0.15s ease-out;
+}
+
+.finish-confirm-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.finish-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (max-width: 600px) {
+  .finish-confirm {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .finish-confirm-text {
+    justify-content: center;
+  }
+
+  .finish-confirm-actions .btn {
+    flex: 1;
+  }
+}
