@@ -1389,3 +1389,147 @@ kbd {
     flex: 1 1 100%;
   }
 }
+
+/* ---------- Challenge & sharing ---------- */
+.challenge-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.challenge-banner strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.challenge-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.challenge-stats {
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.results > .panel {
+  margin-top: 16px;
+}
+
+.results > .comparison {
+  margin: 0 0 20px;
+}
+
+.comparison.win {
+  border-color: var(--correct);
+}
+
+.comparison.lose {
+  border-color: var(--hinted);
+}
+
+.comparison table {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison th,
+.comparison td {
+  padding: 10px 8px;
+  text-align: left;
+  border-top: 1px solid var(--border);
+}
+
+.comparison thead th {
+  border-top: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.comparison tbody th {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.comparison td {
+  font-weight: 600;
+}
+
+.comparison td.better {
+  color: var(--correct);
+}
+
+.comparison td.better::after {
+  content: ' ✓';
+}
+
+.share-panel > .muted {
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 16px 0;
+  max-width: 320px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.field input,
+.share-fallback input {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* prevents iOS zoom on focus */
+}
+
+.field input:focus,
+.share-fallback input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.share-fallback {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .field {
+    max-width: none;
+  }
+
+  .challenge-banner {
+    margin-left: calc(var(--gutter) * -1);
+    margin-right: calc(var(--gutter) * -1);
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+}

@@ -32,7 +32,11 @@ export function App() {
         </div>
       </header>
       <main className="content">
-        {route.name === 'watch' ? <Practice key={route.file} file={route.file} /> : <Home />}
+        {route.name === 'watch' ? (
+          <Practice key={`${route.file}|${JSON.stringify(route.challenge)}`} file={route.file} challenge={route.challenge} />
+        ) : (
+          <Home />
+        )}
       </main>
       <footer className="footer">
         Videos and subtitles stream live from{' '}

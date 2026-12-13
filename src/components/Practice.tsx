@@ -12,6 +12,8 @@ import {
   type TypingState,
 } from '../lib/typing';
 import { parseVtt, type Cue } from '../lib/vtt';
+import { type Challenge } from '../lib/challenge';
+import { ChallengeBanner } from './Challenge';
 import { DictationLine } from './DictationLine';
 import { Icon, type IconName } from './Icon';
 import { Results } from './Results';
@@ -61,7 +63,7 @@ const ERROR_COPY: Record<LoadErrorCode, { icon: IconName; title: string; body: s
   },
 };
 
-export function Practice({ file }: { file: string }) {
+export function Practice({ file, challenge }: { file: string; challenge: Challenge | null }) {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -122,7 +124,7 @@ export function Practice({ file }: { file: string }) {
     );
   }
 
-  return <Session meta={load.meta} segments={load.segments} />;
+  return <Session meta={load.meta} segments={load.segments} challenge={challenge} />;
 }
 
 function BackLink() {
@@ -148,7 +150,7 @@ function pickPlayableSource(sources: VideoSource[]): string | undefined {
   return (sources.find((s) => !s.type || probe.canPlayType(s.type) !== '') ?? sources[0])?.src;
 }
 
-function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
+function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue[]; challenge: Challenge | null }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const stopAtRef = useRef<number | null>(null);
@@ -382,6 +384,7 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
         meta={meta}
         videoSegments={segments.length}
         endedEarly={endedEarly}
+        challenge={challenge}
         onRestart={restart}
       />
     );
@@ -394,6 +397,7 @@ function Session({ meta, segments }: { meta: VideoMeta; segments: Cue[] }) {
     <div className="practice">
       <BackLink />
       <h1 className="practice-title">{meta.title}</h1>
+      {challenge && <ChallengeBanner challenge={challenge} />}
 
       <div className="player">
         <video
