@@ -19,7 +19,8 @@ export type IconName =
   | 'target'
   | 'zap'
   | 'search'
-  | 'flag';
+  | 'flag'
+  | 'share';
 
 /** Stroke icons (24×24 grid, Lucide-style paths). */
 const PATHS: Record<IconName, ReactNode> = {
@@ -115,6 +116,15 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   zap: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+  share: (
+    <>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </>
+  ),
   flag: (
     <>
       <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />

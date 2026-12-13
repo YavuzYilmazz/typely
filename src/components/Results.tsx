@@ -1,6 +1,8 @@
 import type { VideoMeta } from '../lib/commons';
 import { formatDuration, formatPercent } from '../lib/format';
 import type { SessionSummary } from '../lib/metrics';
+import { challengeFromSummary, type Challenge } from '../lib/challenge';
+import { ChallengeComparison, SharePanel } from './Challenge';
 import { Icon, type IconName } from './Icon';
 
 interface Props {
@@ -10,6 +12,8 @@ interface Props {
   videoSegments: number;
   /** The learner pressed Finish before the end of the video. */
   endedEarly: boolean;
+  /** Score from the shared link this session was started from, if any. */
+  challenge: Challenge | null;
   onRestart: () => void;
 }
 
@@ -21,8 +25,9 @@ function verdict(summary: SessionSummary): string {
   return 'Keep practicing — it gets easier.';
 }
 
-export function Results({ summary, meta, videoSegments, endedEarly, onRestart }: Props) {
+export function Results({ summary, meta, videoSegments, endedEarly, challenge, onRestart }: Props) {
   const typedAnything = summary.keystrokes > 0;
+  const mine = challengeFromSummary(summary, videoSegments, '');
   const tiles: { icon: IconName; label: string; value: string }[] = [
     { icon: 'target', label: 'Accuracy', value: typedAnything ? formatPercent(summary.accuracy) : '—' },
     { icon: 'zap', label: 'Speed', value: typedAnything ? `${summary.wpm} WPM` : '—' },
@@ -47,6 +52,8 @@ export function Results({ summary, meta, videoSegments, endedEarly, onRestart }:
           </p>
         )}
       </header>
+
+      {challenge && typedAnything && <ChallengeComparison mine={mine} theirs={challenge} />}
 
       <div className="tiles">
         {tiles.map((tile) => (
@@ -87,6 +94,8 @@ export function Results({ summary, meta, videoSegments, endedEarly, onRestart }:
           </ul>
         )}
       </section>
+
+      {typedAnything && <SharePanel file={meta.file} title={meta.title} result={mine} />}
 
       <div className="actions">
         <button className="btn btn-primary" onClick={onRestart}>
