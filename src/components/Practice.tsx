@@ -170,6 +170,8 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
   const [wrongKey, setWrongKey] = useState(0);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   const [endedEarly, setEndedEarly] = useState(false);
+  /** Finish was pressed; the controls show an inline confirmation instead of a browser dialog. */
+  const [confirmingFinish, setConfirmingFinish] = useState(false);
   const [videoError, setVideoError] = useState(false);
 
   const src = useMemo(() => pickPlayableSource(meta.sources), [meta.sources]);
@@ -315,10 +317,7 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
   /** Ends the session now and shows results for the sentences attempted so far. */
   const finishEarly = () => {
     if (!started) return;
-    if (!window.confirm('End the session now and see your results so far?')) {
-      inputRef.current?.focus();
-      return;
-    }
+    setConfirmingFinish(false);
     window.clearTimeout(advanceTimerRef.current);
     // A sentence already completed is in the results; an unfinished one counts as partial.
     const stats = statsRef.current;
@@ -477,13 +476,44 @@ function Session({ meta, segments, challenge }: { meta: VideoMeta; segments: Cue
         />
       </div>
 
-      <div className="controls">
-        <ControlButton icon="replay" label="Replay" keys={['Enter']} onClick={replay} disabled={!started} />
-        <ControlButton icon="hint" label="Hint" keys={['Tab']} onClick={hint} disabled={!started} />
-        <ControlButton icon="skip" label="Skip" keys={['Shift', 'Enter']} onClick={skip} disabled={!started} />
-        <ControlButton icon="speed" label={`${rate}×`} onClick={cycleSpeed} />
-        <ControlButton icon="flag" label="Finish" onClick={finishEarly} disabled={!started} variant="finish" />
-      </div>
+      {confirmingFinish ? (
+        <div className="finish-confirm" role="group" aria-label="Confirm finish">
+          <span className="finish-confirm-text">
+            <Icon name="flag" size={16} />
+            End now and see your results so far?
+          </span>
+          <div className="finish-confirm-actions">
+            <button
+              type="button"
+              className="btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setConfirmingFinish(false);
+                inputRef.current?.focus();
+              }}
+            >
+              Keep going
+            </button>
+            <button type="button" className="btn btn-primary" onClick={finishEarly}>
+              See results
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="controls">
+          <ControlButton icon="replay" label="Replay" keys={['Enter']} onClick={replay} disabled={!started} />
+          <ControlButton icon="hint" label="Hint" keys={['Tab']} onClick={hint} disabled={!started} />
+          <ControlButton icon="skip" label="Skip" keys={['Shift', 'Enter']} onClick={skip} disabled={!started} />
+          <ControlButton icon="speed" label={`${rate}×`} onClick={cycleSpeed} />
+          <ControlButton
+            icon="flag"
+            label="Finish"
+            onClick={() => setConfirmingFinish(true)}
+            disabled={!started}
+            variant="finish"
+          />
+        </div>
+      )}
 
       <p className="attribution">
         Video:{' '}
