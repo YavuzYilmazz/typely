@@ -37,10 +37,31 @@ describe('summarize', () => {
     expect(summary.completedSegments).toBe(1);
   });
 
-  it('returns zero accuracy and wpm when nothing was typed', () => {
+  it('returns zero accuracy, wpm and keystrokes when nothing was typed', () => {
     const summary = summarize([result({ skipped: true })], 1000);
     expect(summary.accuracy).toBe(0);
     expect(summary.wpm).toBe(0);
+    expect(summary.keystrokes).toBe(0);
+  });
+
+  it('counts keystrokes of a partial segment but not the sentence itself', () => {
+    const summary = summarize(
+      [result({ correct: 20, typingMs: 10_000 }), result({ correct: 8, wrong: 2, partial: true, missedWords: ['ice'] })],
+      30_000,
+    );
+    expect(summary.totalSegments).toBe(2);
+    expect(summary.completedSegments).toBe(1);
+    expect(summary.skippedSegments).toBe(0);
+    expect(summary.keystrokes).toBe(30);
+    expect(summary.accuracy).toBeCloseTo(28 / 30);
+    expect(summary.topMissed).toEqual([{ word: 'ice', count: 1 }]);
+  });
+
+  it('handles a session ended before any segment was attempted', () => {
+    const summary = summarize([], 5000);
+    expect(summary.totalSegments).toBe(0);
+    expect(summary.completedSegments).toBe(0);
+    expect(summary.keystrokes).toBe(0);
   });
 
   it('ranks missed words by frequency, then alphabetically, limited to topN', () => {

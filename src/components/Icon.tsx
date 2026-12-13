@@ -18,7 +18,8 @@ export type IconName =
   | 'clock'
   | 'target'
   | 'zap'
-  | 'search';
+  | 'search'
+  | 'flag';
 
 /** Stroke icons (24×24 grid, Lucide-style paths). */
 const PATHS: Record<IconName, ReactNode> = {
@@ -114,6 +115,12 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   zap: <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />,
+  flag: (
+    <>
+      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+      <line x1="4" x2="4" y1="22" y2="15" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="8" />

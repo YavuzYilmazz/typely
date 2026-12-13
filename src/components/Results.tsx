@@ -6,21 +6,27 @@ import { Icon, type IconName } from './Icon';
 interface Props {
   summary: SessionSummary;
   meta: VideoMeta;
+  /** Number of sentences in the whole video. */
+  videoSegments: number;
+  /** The learner pressed Finish before the end of the video. */
+  endedEarly: boolean;
   onRestart: () => void;
 }
 
-function verdict(accuracy: number): string {
-  if (accuracy >= 0.95) return 'Excellent listening!';
-  if (accuracy >= 0.85) return 'Great job!';
-  if (accuracy >= 0.7) return 'Good progress.';
+function verdict(summary: SessionSummary): string {
+  if (summary.keystrokes === 0) return 'No answers yet';
+  if (summary.accuracy >= 0.95) return 'Excellent listening!';
+  if (summary.accuracy >= 0.85) return 'Great job!';
+  if (summary.accuracy >= 0.7) return 'Good progress.';
   return 'Keep practicing — it gets easier.';
 }
 
-export function Results({ summary, meta, onRestart }: Props) {
+export function Results({ summary, meta, videoSegments, endedEarly, onRestart }: Props) {
+  const typedAnything = summary.keystrokes > 0;
   const tiles: { icon: IconName; label: string; value: string }[] = [
-    { icon: 'target', label: 'Accuracy', value: formatPercent(summary.accuracy) },
-    { icon: 'zap', label: 'Speed', value: `${summary.wpm} WPM` },
-    { icon: 'check', label: 'Sentences', value: `${summary.completedSegments}/${summary.totalSegments}` },
+    { icon: 'target', label: 'Accuracy', value: typedAnything ? formatPercent(summary.accuracy) : '—' },
+    { icon: 'zap', label: 'Speed', value: typedAnything ? `${summary.wpm} WPM` : '—' },
+    { icon: 'check', label: 'Sentences', value: `${summary.completedSegments}/${videoSegments}` },
     { icon: 'clock', label: 'Time', value: formatDuration(summary.totalMs / 1000) },
   ];
 
@@ -30,9 +36,16 @@ export function Results({ summary, meta, onRestart }: Props) {
         <Icon name="back" size={16} /> All videos
       </a>
       <header className="results-head">
-        <span className="pill">Finished</span>
-        <h1>{verdict(summary.accuracy)}</h1>
+        <span className="pill">{endedEarly ? 'Ended early' : 'Finished'}</span>
+        <h1>{verdict(summary)}</h1>
         <p className="muted">{meta.title}</p>
+        {endedEarly && (
+          <p className="ended-note">
+            <Icon name="flag" size={15} />
+            You stopped at sentence {Math.max(1, summary.totalSegments)} of {videoSegments}. These results cover the
+            sentences you attempted.
+          </p>
+        )}
       </header>
 
       <div className="tiles">

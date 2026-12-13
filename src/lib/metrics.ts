@@ -4,6 +4,8 @@ export interface SegmentResult {
   hints: number;
   replays: number;
   skipped: boolean;
+  /** The session ended while this segment was in progress: keystrokes count, the sentence does not. */
+  partial?: boolean;
   /** Time from the first keystroke to the end of the segment, in milliseconds. */
   typingMs: number;
   missedWords: string[];
@@ -15,9 +17,12 @@ export interface MissedWord {
 }
 
 export interface SessionSummary {
+  /** Segments the learner reached, including a partial last one. */
   totalSegments: number;
   completedSegments: number;
   skippedSegments: number;
+  /** All letter keystrokes (correct + wrong). Zero means nothing was typed. */
+  keystrokes: number;
   /** Correct keystrokes / all letter keystrokes, between 0 and 1. */
   accuracy: number;
   /** Correctly typed characters / 5 per minute of active typing. */
@@ -35,6 +40,7 @@ export function summarize(results: SegmentResult[], totalMs: number, topN = 10):
   let replays = 0;
   let typingMs = 0;
   let skipped = 0;
+  let partial = 0;
   const missed = new Map<string, number>();
 
   for (const r of results) {
@@ -44,6 +50,7 @@ export function summarize(results: SegmentResult[], totalMs: number, topN = 10):
     replays += r.replays;
     typingMs += r.typingMs;
     if (r.skipped) skipped++;
+    else if (r.partial) partial++;
     for (const word of r.missedWords) missed.set(word, (missed.get(word) ?? 0) + 1);
   }
 
@@ -55,8 +62,9 @@ export function summarize(results: SegmentResult[], totalMs: number, topN = 10):
 
   return {
     totalSegments: results.length,
-    completedSegments: results.length - skipped,
+    completedSegments: results.length - skipped - partial,
     skippedSegments: skipped,
+    keystrokes,
     accuracy: keystrokes > 0 ? correct / keystrokes : 0,
     wpm: typingMs > 0 ? Math.round(correct / 5 / (typingMs / 60_000)) : 0,
     hints,
