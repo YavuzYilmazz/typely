@@ -88,7 +88,7 @@ export function SharePanel({ file, title, result }: { file: string; title: strin
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(`${message} ${url}`);
+      await navigator.clipboard.writeText(url);
       setCopy('copied');
     } catch {
       setCopy('failed');
