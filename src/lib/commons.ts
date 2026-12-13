@@ -261,3 +261,74 @@ export async function loadVideo(file: string): Promise<{ meta: VideoMeta; vtt: s
   if (!vtt) throw new LoadError('no-subtitles', 'This video has no English subtitles on Wikimedia Commons.');
   return { meta, vtt };
 }
+
+/** Video files only: Commons also has subtitled audio (.ogg/.oga) such as anthems. */
+const VIDEO_EXT = /\.(webm|ogv)$/i;
+/** One page of search hits; also the MediaWiki limit for titles in a metadata query. */
+export const SEARCH_PAGE_SIZE = 50;
+const MIN_SEARCH_DURATION_SEC = 20;
+const MAX_SEARCH_DURATION_SEC = 30 * 60;
+
+interface ApiSearchResponse {
+  query?: { searchinfo?: { totalhits?: number }; search?: { title: string }[] };
+  continue?: { sroffset?: number };
+}
+
+/** Extracts video file names from a search over "TimedText:<file>.en.srt" pages, in result order. */
+export function filesFromSubtitleSearch(json: ApiSearchResponse): string[] {
+  const files: string[] = [];
+  for (const hit of json.query?.search ?? []) {
+    const match = /^TimedText:(.+)\.en\.srt$/i.exec(hit.title);
+    if (match && VIDEO_EXT.test(match[1]) && !files.includes(match[1])) files.push(match[1]);
+  }
+  return files;
+}
+
+export interface SearchPage {
+  results: VideoMeta[];
+  /** Offset for the next page, or null when there are no more results. */
+  nextOffset: number | null;
+  /** Total subtitle pages matching the query (an upper bound: audio files are filtered out). */
+  totalHits: number;
+}
+
+/**
+ * Searches Wikimedia Commons for videos that have English subtitles, one page at a time.
+ * Searching the subtitle pages themselves guarantees subtitles and also matches words
+ * spoken in the video.
+ */
+export async function searchSubtitledVideos(query: string, offset = 0): Promise<SearchPage> {
+  const terms = query.replace(/["\\]/g, ' ').trim();
+  if (!terms) return { results: [], nextOffset: null, totalHits: 0 };
+
+  const response = await request(
+    apiUrl({
+      action: 'query',
+      format: 'json',
+      list: 'search',
+      srnamespace: '102',
+      srsearch: `${terms} intitle:"en.srt"`,
+      srlimit: String(SEARCH_PAGE_SIZE),
+      sroffset: String(offset),
+    }),
+  );
+  if (!response.ok) throw new LoadError('server', `Wikimedia Commons search failed (${response.status}).`);
+
+  const json = (await response.json()) as ApiSearchResponse;
+  const files = filesFromSubtitleSearch(json);
+  const nextOffset = json.continue?.sroffset ?? null;
+  const totalHits = json.query?.searchinfo?.totalhits ?? files.length;
+  if (files.length === 0) return { results: [], nextOffset, totalHits };
+
+  const metas = await fetchVideoMetas(files);
+  const results = files
+    .map((file) => metas.get(metaKey(file)))
+    .filter(
+      (meta): meta is VideoMeta =>
+        meta !== undefined &&
+        meta.sources.length > 0 &&
+        meta.durationSec >= MIN_SEARCH_DURATION_SEC &&
+        meta.durationSec <= MAX_SEARCH_DURATION_SEC,
+    );
+  return { results, nextOffset, totalHits };
+}

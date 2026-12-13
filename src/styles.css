@@ -1584,3 +1584,66 @@ kbd {
     flex: 1;
   }
 }
+
+/* ---------- Commons search ---------- */
+.commons-search {
+  margin-top: 48px;
+}
+
+.commons-search + .own-video {
+  margin-top: 20px;
+}
+
+.commons-search > .muted {
+  max-width: 640px;
+  font-size: 0.95rem;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.search-count {
+  margin: 18px 0 10px;
+}
+
+.search-empty {
+  margin-top: 18px;
+}
+
+.search-results {
+  margin-top: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+
+.search-count + .search-results {
+  margin-top: 0;
+}
+
+.skeleton-card {
+  pointer-events: none;
+}
+
+.skeleton-line {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+}
+
+.skeleton-line.short {
+  width: 60%;
+}
+
+@media (max-width: 600px) {
+  .commons-search {
+    margin-top: 32px;
+  }
+
+  .search-results {
+    grid-template-columns: 1fr;
+  }
+}

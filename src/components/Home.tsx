@@ -11,6 +11,7 @@ import {
 import { formatDuration } from '../lib/format';
 import { filterVideos, topicCounts, type LevelFilter as Filter } from '../lib/library';
 import { watchHref } from '../lib/route';
+import { CommonsSearch } from './CommonsSearch';
 import { Icon, type IconName } from './Icon';
 
 const FILTERS: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, ...LEVELS.map((l) => ({ id: l.id, label: l.label }))];
@@ -181,6 +182,8 @@ export function Home() {
           </div>
         )}
       </section>
+
+      <CommonsSearch />
 
       <OwnVideoForm />
     </div>
